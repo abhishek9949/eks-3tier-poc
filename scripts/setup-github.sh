@@ -43,8 +43,11 @@ ruleset() { # ruleset <name>, JSON on stdin
   if grep -qx "$1" <<<"$existing"; then echo "$1 exists"; cat >/dev/null
   else gh api -X POST "repos/$repo/rulesets" --input - >/dev/null; fi
 }
+# Repo admins (role 5) may merge their own PRs, because a sole code owner cannot approve them.
+# Remove this bypass in Settings > Rules once a second code owner has joined.
 ruleset main <<'JSON'
 {"name":"main","target":"branch","enforcement":"active",
+ "bypass_actors":[{"actor_id":5,"actor_type":"RepositoryRole","bypass_mode":"pull_request"}],
  "conditions":{"ref_name":{"include":["refs/heads/main"],"exclude":[]}},
  "rules":[{"type":"deletion"},{"type":"non_fast_forward"},
   {"type":"pull_request","parameters":{"required_approving_review_count":1,"require_code_owner_review":true,

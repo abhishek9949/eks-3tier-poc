@@ -141,7 +141,8 @@ scripts/setup-github.sh abhishek9949/eks-3tier-poc abhishek9949
 It creates the variables, three environments with an approver, the deploy keys, and rules for `main` and `env/prod`.
 
 Then invite the team and edit `.github/CODEOWNERS`. **`main` needs an approval from a code owner other than the
-author**, so add a second owner to each line or the DevOps engineer cannot merge their own work.
+author**, so add a second owner to each line. Until then, repo admins can bypass the rule on
+their own PRs. Remove that bypass from the `main` ruleset once a second owner has joined.
 
 **Check.** Each environment prints `required_reviewers` and `branch_policy`:
 

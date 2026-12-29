@@ -1,6 +1,6 @@
 version: 2
 updates:
-  - { package-ecosystem: github-actions, directory: /, schedule: { interval: weekly } }
-  - { package-ecosystem: npm, directory: /app-three-tier/backend, schedule: { interval: weekly } }
-  - { package-ecosystem: docker, directories: [/app-three-tier/backend, /app-three-tier/frontend], schedule: { interval: weekly } }
-  - { package-ecosystem: terraform, directories: ["/infra-terraform/*"], schedule: { interval: weekly } }
+  - { package-ecosystem: github-actions, directory: /, schedule: { interval: weekly }, cooldown: { default-days: 7 } }
+  - { package-ecosystem: npm, directory: /app-three-tier/backend, schedule: { interval: weekly }, cooldown: { default-days: 7 } }
+  - { package-ecosystem: docker, directories: [/app-three-tier/backend, /app-three-tier/frontend], schedule: { interval: weekly }, cooldown: { default-days: 7 } }
+  - { package-ecosystem: terraform, directories: ["/infra-terraform/*"], schedule: { interval: weekly }, cooldown: { default-days: 7 } }

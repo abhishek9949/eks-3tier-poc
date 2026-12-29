@@ -15,7 +15,6 @@ two_replicas() { [ "$(kubectl -n $ns get deployment backend -o jsonpath='{.spec.
 app_state() { [ "$(kubectl -n argocd get application three-tier -o jsonpath='{.status.sync.status}/{.status.health.status}/{.status.operationState.phase}')" = Synced/Healthy/Succeeded ]; }
 wait_for() { local n=$1 i; shift; for ((i = 0; i < n; i++)); do "$@" >/dev/null 2>&1 && return; sleep 5; done; "$@"; }
 
-image=$(kubectl -n $ns get deployment backend -o jsonpath='{.spec.template.spec.containers[0].image}')
 probe() { # probe <namespace> <name> <javascript>: runs JS in a locked-down pod; succeeds only if the JS does
   local spec
   spec=$(jq -n --arg image "$image" --arg js "$3" '{spec:{automountServiceAccountToken:false,restartPolicy:"Never",
@@ -47,6 +46,8 @@ kubectl -n $ns scale deployment/backend --replicas=3 >/dev/null
 check "Argo CD reverts a manual change" wait_for 36 two_replicas
 
 echo "== network"
+# Looked up only now: on a first release the Deployment does not exist when this script starts.
+image=$(kubectl -n $ns get deployment backend -o jsonpath='{.spec.template.spec.containers[0].image}')
 b=http://backend.$ns.svc.cluster.local:8080/healthz
 f=http://frontend.$ns.svc.cluster.local:8080/healthz
 # Probes run at the same time. The first is the control: it shows the blocks below are real.

@@ -1,0 +1,100 @@
+name: Infrastructure
+on:
+  push:
+    branches: [main]
+    paths: ["infra-terraform/infra/**", "infra-terraform/platform/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Shared with the destroy workflow. A running apply is never cancelled.
+concurrency:
+  group: infra
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    if: vars.AWS_ROLE_PLAN != '' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run: { working-directory: infra-terraform/infra }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with: { terraform_version: 1.17.3, terraform_wrapper: false }
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_PLAN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - run: terraform init -input=false -lockfile=readonly -backend-config="bucket=${TF_STATE_BUCKET}" -backend-config="region=${AWS_REGION}"
+        env: { TF_STATE_BUCKET: "${{ vars.TF_STATE_BUCKET }}" }
+      - name: Plan (read the job summary before approving)
+        run: |
+          terraform plan -input=false -lock=false -no-color -var-file=envs/poc.tfvars -out=tfplan
+          { echo '### infra plan'; echo '```'; terraform show -no-color tfplan | tail -c 900000; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tfplan
+          path: infra-terraform/infra/tfplan
+          retention-days: 1
+
+  apply:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: infra-production # waits for approval, and is part of the OIDC subject
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with: { terraform_version: 1.17.3, terraform_wrapper: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: tfplan, path: infra-terraform/infra }
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_APPLY }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Apply exactly the approved plan
+        working-directory: infra-terraform/infra
+        run: |
+          terraform init -input=false -lockfile=readonly -backend-config="bucket=${TF_STATE_BUCKET}" -backend-config="region=${AWS_REGION}"
+          terraform apply -input=false tfplan
+      - name: Apply platform (ALB controller, Argo CD, GitOps app)
+        working-directory: infra-terraform/platform
+        env:
+          TF_VAR_state_bucket: ${{ vars.TF_STATE_BUCKET }}
+          PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          if [ "$PRIVATE" = true ]; then
+            export TF_VAR_gitops_repo_url="git@github.com:${GITHUB_REPOSITORY}.git"
+          else
+            export TF_VAR_gitops_repo_url="https://github.com/${GITHUB_REPOSITORY}.git"
+          fi
+          terraform init -input=false -lockfile=readonly -backend-config="bucket=${TF_STATE_BUCKET}" -backend-config="region=${AWS_REGION}"
+          terraform apply -input=false -auto-approve -var-file=envs/poc.tfvars
+          aws eks update-kubeconfig --name "$(terraform -chdir=../infra output -raw cluster_name)"
+          if [ "$PRIVATE" = true ]; then
+            # Applied here rather than by Terraform, so the key stays out of state.
+            aws secretsmanager get-secret-value --secret-id eks3tier-github/argocd-read-key --query SecretString --output text > "$RUNNER_TEMP/key"
+            kubectl -n argocd create secret generic gitops-repo --dry-run=client -o yaml \
+              --from-literal=type=git --from-literal=url="$TF_VAR_gitops_repo_url" --from-file=sshPrivateKey="$RUNNER_TEMP/key" |
+              kubectl label --local -f - argocd.argoproj.io/secret-type=repository -o yaml | kubectl apply -f -
+            rm "$RUNNER_TEMP/key"
+          fi
+      - name: Verify
+        run: |
+          kubectl wait --for=condition=Ready nodes --all --timeout=5m
+          kubectl -n argocd wait --for=condition=Available deployment --all --timeout=5m
+          kubectl -n argocd get applications
+          kubectl get nodes -o wide

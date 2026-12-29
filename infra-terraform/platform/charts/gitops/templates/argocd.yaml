@@ -1,0 +1,53 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: three-tier
+  namespace: argocd
+spec:
+  description: Limits what Git can change in this cluster
+  sourceRepos: [{{ .Values.repoURL | quote }}]
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: {{ .Values.namespace }}
+  # Namespace is the only cluster-scoped kind allowed. No RBAC, no CRDs, no webhooks.
+  clusterResourceWhitelist:
+    - { group: "", kind: Namespace }
+  namespaceResourceWhitelist:
+    - { group: "", kind: ServiceAccount }
+    - { group: "", kind: ConfigMap }
+    - { group: "", kind: Service }
+    - { group: apps, kind: Deployment }
+    - { group: batch, kind: Job }
+    - { group: policy, kind: PodDisruptionBudget }
+    - { group: networking.k8s.io, kind: NetworkPolicy }
+    - { group: networking.k8s.io, kind: Ingress }
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: three-tier
+  namespace: argocd
+  # Deleting the Application deletes its resources, including the ALB. The destroy workflow relies on it.
+  finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  project: three-tier
+  source:
+    repoURL: {{ .Values.repoURL | quote }}
+    targetRevision: {{ .Values.branch }}
+    path: app-three-tier/deploy/chart
+    helm:
+      releaseName: three-tier
+      valueFiles: [../envs/prod/image.yaml]
+      valuesObject: {{- toYaml .Values.appValues | nindent 8 }}
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: {{ .Values.namespace }}
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true, ServerSideApply=true]
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: restricted
+    retry:
+      limit: 5
+      backoff: { duration: 15s, factor: 2, maxDuration: 3m }

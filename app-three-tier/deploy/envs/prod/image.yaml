@@ -1,0 +1,5 @@
+# Placeholder. The release workflow writes the real digests on the env/prod branch.
+images:
+  frontend: ""
+  backend: ""
+version: unreleased

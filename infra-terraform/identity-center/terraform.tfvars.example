@@ -1,0 +1,8 @@
+account_id = "111122223333"
+region     = "us-east-1"
+users = {
+  devops1 = { given_name = "Dev", family_name = "Ops", email = "devops1@example.com", role = "devops" }
+  dev1    = { given_name = "First", family_name = "Developer", email = "dev1@example.com", role = "developer" }
+  dev2    = { given_name = "Second", family_name = "Developer", email = "dev2@example.com", role = "developer" }
+  qa1     = { given_name = "Quality", family_name = "Tester", email = "qa1@example.com", role = "qa" }
+}

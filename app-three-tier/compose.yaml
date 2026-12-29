@@ -1,0 +1,39 @@
+# Local development. These passwords only ever exist on your machine.
+#   docker compose up --build      then http://localhost:8080   (demo / demo-local-only)
+x-db: &db
+  DB_HOST: db
+  DB_USER: app_user
+  DB_PASSWORD: app-local-only
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment: { POSTGRES_USER: dbadmin, POSTGRES_PASSWORD: admin-local-only, POSTGRES_DB: app }
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, dbadmin, -d, app]
+      interval: 2s
+      retries: 30
+  migrate:
+    build: backend
+    command: [node, src/migrate.js]
+    environment:
+      <<: *db
+      DB_MASTER_USER: dbadmin
+      DB_MASTER_PASSWORD: admin-local-only
+      DEMO_USER_PASSWORD: demo-local-only
+    depends_on: { db: { condition: service_healthy } }
+  backend:
+    build: backend
+    read_only: true
+    environment: *db
+    healthcheck:
+      test: [CMD, wget, -qO-, http://127.0.0.1:8080/readyz]
+      interval: 2s
+      retries: 15
+    depends_on: { migrate: { condition: service_completed_successfully } }
+  frontend:
+    build: frontend
+    read_only: true
+    tmpfs: [/tmp]
+    ports: ["127.0.0.1:${PORT:-8080}:8080"]
+    depends_on: { backend: { condition: service_healthy } }

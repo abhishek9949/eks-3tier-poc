@@ -1,0 +1,5 @@
+account_id            = "111122223333"
+region                = "us-east-1"
+github_subject_prefix = "repo:abhishek9949@OWNER_ID/eks-3tier-poc@REPO_ID" # from scripts/github-subject.sh
+budget_email          = "team@example.com"
+monthly_budget_usd    = 25

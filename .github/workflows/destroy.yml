@@ -1,0 +1,73 @@
+name: Destroy everything
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type "destroy eks3tier" to delete the cluster AND the database, with no snapshot
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: infra
+  cancel-in-progress: false
+
+jobs:
+  destroy:
+    if: inputs.confirm == 'destroy eks3tier' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: infra-destroy
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+      TF_VAR_state_bucket: ${{ vars.TF_STATE_BUCKET }}
+      TF_VAR_gitops_repo_url: https://github.com/${{ github.repository }}.git
+      CLUSTER: eks3tier
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with: { terraform_version: 1.17.3, terraform_wrapper: false }
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_APPLY }}
+          aws-region: ${{ vars.AWS_REGION }}
+      # Order matters. The ALB belongs to a controller inside the cluster, not to Terraform.
+      # If the cluster went first, the ALB would keep billing and block VPC deletion.
+      - name: 1. Let Argo CD delete the app and its load balancer
+        run: |
+          if ! aws eks list-clusters --query 'clusters[]' --output text | tr '\t' '\n' | grep -qx "$CLUSTER"; then
+            echo "no cluster"; exit 0
+          fi
+          aws eks update-kubeconfig --name "$CLUSTER"
+          if kubectl get crd applications.argoproj.io --ignore-not-found -o name | grep -q .; then
+            kubectl -n argocd delete application three-tier --ignore-not-found --wait --timeout=10m
+          fi
+          test -z "$(kubectl get ingress -A -o name)"
+      - name: 2. Destroy platform
+        working-directory: infra-terraform/platform
+        run: |
+          terraform init -input=false -lockfile=readonly -backend-config="bucket=${TF_STATE_BUCKET}" -backend-config="region=${AWS_REGION}"
+          if [ -n "$(terraform state list)" ]; then
+            terraform destroy -input=false -auto-approve -var-file=envs/poc.tfvars
+          fi
+      - name: 3. Destroy infra
+        working-directory: infra-terraform/infra
+        run: |
+          terraform init -input=false -lockfile=readonly -backend-config="bucket=${TF_STATE_BUCKET}" -backend-config="region=${AWS_REGION}"
+          terraform destroy -input=false -auto-approve -var-file=envs/poc.tfvars
+      - name: 4. Check that nothing billable is left
+        run: |
+          left=$( {
+            aws eks list-clusters --query "clusters[?@=='$CLUSTER']" --output text
+            aws rds describe-db-instances --query "DBInstances[?DBInstanceIdentifier=='$CLUSTER'].DBInstanceIdentifier" --output text
+            aws ec2 describe-instances --filters "Name=tag:Project,Values=$CLUSTER" "Name=instance-state-name,Values=pending,running,stopping,stopped" --query 'Reservations[].Instances[].InstanceId' --output text
+            aws ec2 describe-nat-gateways --filter "Name=tag:Project,Values=$CLUSTER" "Name=state,Values=pending,available" --query 'NatGateways[].NatGatewayId' --output text
+            aws ec2 describe-vpcs --filters "Name=tag:Project,Values=$CLUSTER" --query 'Vpcs[].VpcId' --output text
+          } | sed '/^$/d' )
+          if [ -n "$left" ]; then echo "STILL PRESENT:"; echo "$left"; exit 1; fi
+          echo "Clean. Only the state bucket and free IAM resources remain." >> "$GITHUB_STEP_SUMMARY"

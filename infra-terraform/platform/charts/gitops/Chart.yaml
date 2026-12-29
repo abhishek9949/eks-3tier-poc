@@ -1,0 +1,4 @@
+apiVersion: v2
+name: gitops
+description: Argo CD project, application and team RBAC
+version: 0.1.0

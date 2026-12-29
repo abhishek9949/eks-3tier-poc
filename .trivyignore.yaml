@@ -1,0 +1,14 @@
+# Accepted risks. Each needs a reason and is limited to one file.
+misconfigurations:
+  - id: AWS-0039
+    paths: [infra-terraform/infra/eks.tf]
+    statement: EKS envelope-encrypts all API data by default since Kubernetes 1.28. A customer-managed key adds cost, not coverage.
+  - id: AWS-0040
+    paths: [infra-terraform/infra/eks.tf]
+    statement: GitHub-hosted runners need the public endpoint. IAM auth and access entries still apply. Revisit with a self-hosted runner.
+  - id: AWS-0041
+    paths: [infra-terraform/infra/eks.tf]
+    statement: GitHub-hosted runners have no fixed IP ranges to allow. See api_public_access_cidrs.
+  - id: AWS-0132
+    paths: [infra-terraform/bootstrap/state.tf]
+    statement: SSE-S3 encrypts at rest for free, and state holds no secret values. Use a customer-managed key (~$1/month) for key-level audit.

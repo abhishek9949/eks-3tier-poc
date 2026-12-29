@@ -1,0 +1,39 @@
+# Small additions to the EKS access policies, bound to groups set in infra/access.tf.
+# The EKS view policies do not cover Argo CD's custom resources.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: argocd-app-viewer
+  namespace: argocd
+rules:
+  - apiGroups: [argoproj.io]
+    resources: [applications, appprojects]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: argocd-app-viewer
+  namespace: argocd
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: argocd-app-viewer }
+subjects:
+  - { apiGroup: rbac.authorization.k8s.io, kind: Group, name: "poc:developers" }
+  - { apiGroup: rbac.authorization.k8s.io, kind: Group, name: "poc:devops" }
+---
+# DevOps may open tunnels to the Argo CD UI and the app. Nobody else can.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: poc-port-forward
+rules:
+  - apiGroups: [""]
+    resources: [pods/portforward]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: poc-port-forward
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: poc-port-forward }
+subjects:
+  - { apiGroup: rbac.authorization.k8s.io, kind: Group, name: "poc:devops" }

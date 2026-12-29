@@ -1,0 +1,24 @@
+# Environment facts (registry, db, ingress, vpcCidr) come from Terraform through the Argo CD
+# Application. Image digests come from deploy/envs/prod/image.yaml on the env/prod branch.
+registry: ""
+images:
+  frontend: "" # sha256:...
+  backend: ""
+version: dev
+replicas: 2
+vpcCidr: 10.40.0.0/16
+
+aws:
+  region: us-east-1
+db:
+  host: ""
+  name: app
+  user: app_user
+  masterSecretArn: ""
+demoUserSecretArn: ""
+
+ingress:
+  enabled: false
+  host: ""
+  certificateArn: ""
+  inboundCidrs: []

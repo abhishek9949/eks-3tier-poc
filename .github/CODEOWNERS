@@ -1,0 +1,8 @@
+# Add a second person before merging anything sensitive: GitHub does not let authors approve
+# their own PRs, so a sole owner cannot get their own changes merged.
+/infra-terraform/            @abhishek9949
+/.github/                    @abhishek9949
+/scripts/                    @abhishek9949
+/app-three-tier/deploy/      @abhishek9949
+# /app-three-tier/backend/   @developer-1 @developer-2
+# /app-three-tier/frontend/  @developer-1 @developer-2

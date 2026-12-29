@@ -1,0 +1,4 @@
+apiVersion: v2
+name: three-tier
+description: Login frontend and auth API, backed by RDS
+version: 0.1.0

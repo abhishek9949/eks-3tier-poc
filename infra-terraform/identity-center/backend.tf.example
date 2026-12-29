@@ -1,0 +1,9 @@
+# After the first apply: copy to backend.tf, then run
+#   terraform init -migrate-state -backend-config="bucket=<TF_STATE_BUCKET>" -backend-config="region=<REGION>"
+terraform {
+  backend "s3" {
+    key          = "identity-center/terraform.tfstate"
+    encrypt      = true
+    use_lockfile = true
+  }
+}

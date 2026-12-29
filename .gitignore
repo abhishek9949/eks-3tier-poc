@@ -1,0 +1,13 @@
+.terraform/
+*.tfstate
+*.tfstate.*
+tfplan
+*.tfvars
+!infra-terraform/*/envs/poc.tfvars
+infra-terraform/bootstrap/backend.tf
+infra-terraform/identity-center/backend.tf
+node_modules/
+.env
+*.pem
+*.key
+*.csv

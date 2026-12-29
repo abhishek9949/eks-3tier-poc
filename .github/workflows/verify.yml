@@ -1,0 +1,36 @@
+name: Verify live
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: infra
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: infra-production # uses the cluster admin role, so it needs approval too
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_APPLY }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - run: aws eks update-kubeconfig --name eks3tier
+      - run: scripts/verify-live.sh
+      - name: Details for troubleshooting
+        if: always()
+        run: |
+          kubectl get pods -A -o wide
+          kubectl -n argocd get application three-tier -o jsonpath='{.status.conditions}{"\n"}{.status.operationState.message}{"\n"}'
+          for job in migrate smoke; do echo "== $job"; kubectl -n three-tier logs "job/$job" --tail=30 || true; done
+          kubectl -n three-tier get events --sort-by=.lastTimestamp | tail -20

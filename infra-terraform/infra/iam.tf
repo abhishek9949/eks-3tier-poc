@@ -66,6 +66,11 @@ locals {
       service_account = "migrate"
       policy          = data.aws_iam_policy_document.migrate.json
     }
+    smoke = {
+      namespace       = var.app_namespace
+      service_account = "smoke"
+      policy          = data.aws_iam_policy_document.smoke.json
+    }
     alb-controller = {
       namespace       = "kube-system"
       service_account = "aws-load-balancer-controller"
@@ -90,6 +95,14 @@ data "aws_iam_policy_document" "migrate" {
   }
   statement {
     actions   = ["secretsmanager:GetSecretValue", "secretsmanager:PutSecretValue"]
+    resources = [aws_secretsmanager_secret.demo_user.arn]
+  }
+}
+
+# The post-release smoke test signs in as the demo user, like a person would.
+data "aws_iam_policy_document" "smoke" {
+  statement {
+    actions   = ["secretsmanager:GetSecretValue"]
     resources = [aws_secretsmanager_secret.demo_user.arn]
   }
 }

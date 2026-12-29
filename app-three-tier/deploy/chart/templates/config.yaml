@@ -16,7 +16,7 @@ data:
   COOKIE_SECURE: {{ and .Values.ingress.enabled (ne .Values.ingress.certificateArn "") | quote }}
   # Proxies that append to X-Forwarded-For: nginx, plus the ALB when there is one.
   TRUST_PROXY_HOPS: {{ ternary "2" "1" .Values.ingress.enabled | quote }}
-{{- range $name := list "frontend" "backend" "migrate" }}
+{{- range $name := list "frontend" "backend" "migrate" "smoke" }}
 ---
 apiVersion: v1
 kind: ServiceAccount
